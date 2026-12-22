@@ -1,0 +1,17 @@
+Namespace(alg='entropy', did=0, lr=0.001, model='resnet', path='/home/vccorp/trung/cifar_bl/data', data='CIFAR10', nQuery=500, nStart=500, nEnd=5000, nEmb=128, rounds=0, trunc=-1, aug=1, dummy=1, seed=3, device='cuda', max_epochs=50, workers=0, output=PosixPath('/home/vccorp/trung/cifar_bl/results/cifar10_b500_budget5000_seeds234/CIFAR10_resnet_entropy_seed3'), resume=None, dropout=0.5, n_drop=20, val_per_round=0, acq_hidden=32, acq_lr=0.0003, acq_temperature=1.0, acq_baseline_decay=0.9, acq_ppo_epochs=5, acq_clip_eps=0.1, acq_target_kl=0.01, ocil_hidden=32, ocil_hidden2=None, ocil_feature_source='statistics', ocil_lr=0.001, ocil_epochs=10, ocil_replay_size=2048, ocil_minibatch=64, ocil_warmup_rounds=3, ocil_objective='classification', ocil_ranking_loss='logistic', ocil_ranking_margin=1.0, ocil_ranking_min_gap=0.0, ocil_utility_direction='decrease', ocil_prior='entropy', ocil_top_k=100, ocil_guidance_power=1.0, ocil_virtual_lr=0.01, ocil_virtual_steps=1, ocil_target='median', ocil_floor=0.2, ocil_exploration=0.1, ocil_selection='badge', ocil_use_labeled_distance=1, ocil_utility='full-batch-loo', ocil_point_loss_history=0, ocil_point_loss_sampling='percentile', ocil_oracle='off', ocil_batch_context='none', ocil_reference='archive', ocil_future_rounds=3, ocil_history_states=3, ocil_observe_per_query=False, ocil_debug_pool=False, mmd_eval=False, mmd_dim=256, mmd_bandwidth=7.0, mmd_feature_source='pixel', mmd_embedding_bandwidth=1.0, mmd_l2_normalize=True, logdet_lambda=1.0, logdet_beta=1.0, logdet_prior='uniform', logdet_uncertainty='entropy', logdet_head_lr=0.0, ocil_acquisition_version='standard-prior-v1')
+number of labeled train pool: 500
+number of unlabeled train pool: 49500
+number of testing pool: 10000
+CIFAR10
+EntropySampling
+500	train=500 val=0	testing accuracy 0.377900
+1000	train=1000 val=0	testing accuracy 0.435200
+1500	train=1500 val=0	testing accuracy 0.481900
+2000	train=2000 val=0	testing accuracy 0.556800
+2500	train=2500 val=0	testing accuracy 0.574400
+3000	train=3000 val=0	testing accuracy 0.623700
+3500	train=3500 val=0	testing accuracy 0.628600
+4000	train=4000 val=0	testing accuracy 0.673200
+4500	train=4500 val=0	testing accuracy 0.709200
+5000	train=5000 val=0	testing accuracy 0.704800
+Results: /home/vccorp/trung/cifar_bl/results/cifar10_b500_budget5000_seeds234/CIFAR10_resnet_entropy_seed3/metrics.csv

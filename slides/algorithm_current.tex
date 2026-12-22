@@ -1,0 +1,304 @@
+% Compile: xelatex -interaction=nonstopmode -halt-on-error algorithm_current.tex
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{fontspec}
+\IfFontExistsTF{Arial}{\setsansfont{Arial}}{\setsansfont{TeX Gyre Heros}}
+\usepackage{amsmath,amssymb,booktabs,tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usetheme{Madrid}
+\definecolor{accent}{HTML}{176B87}
+\setbeamercolor{structure}{fg=accent}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\setbeamertemplate{itemize items}[circle]
+\newcommand{\R}{\mathbb{R}}
+\title{EAGLE: Chọn mẫu vừa khó, vừa đa dạng}
+\subtitle{Entropy top-$k$ + pseudo-gradient farthest-first\\Giải thích thuật toán active learning hiện tại}
+\author{Project MLDM}
+\date{}
+
+\begin{document}
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Bài toán: nên gán nhãn những ảnh nào tiếp theo?}
+\begin{columns}[T]
+\column{.49\textwidth}
+\begin{block}{Ta đang có}
+\begin{itemize}
+  \item $L$: tập ảnh đã có nhãn.
+  \item $U$: tập ảnh chưa có nhãn.
+  \item Một mô hình phân loại đã học từ $L$.
+  \item Ngân sách chỉ đủ gán nhãn thêm $b$ ảnh mỗi vòng.
+\end{itemize}
+\end{block}
+\column{.47\textwidth}
+\begin{exampleblock}{Ví dụ MNIST hiện tại}
+Ban đầu có 100 ảnh đã gán nhãn.\\[.5em]
+Mỗi vòng chọn thêm 20 ảnh.\\[.5em]
+Dừng khi tổng số ảnh có nhãn đạt 1.000.
+\end{exampleblock}
+\end{columns}
+\medskip
+\alert{Mục tiêu: dùng số lần hỏi nhãn có hạn để cải thiện mô hình.}
+\end{frame}
+
+\begin{frame}{Ý tưởng chính: lọc ảnh khó, rồi tránh chọn trùng thông tin}
+\begin{center}
+\begin{tikzpicture}[node distance=7mm, box/.style={draw=accent,rounded corners,align=center,text width=2.65cm,minimum height=1.45cm}, >={Stealth}]
+\node[box] (pool) {Tập chưa nhãn $U$\\Dự đoán $p(x),h(x)$};
+\node[box,right=of pool] (entropy) {Entropy top-$k$\\Giữ $k$ ảnh khó};
+\node[box,right=of entropy] (gradient) {Pseudo-gradient\\Chọn $b$ ảnh đa dạng};
+\node[box,right=of gradient] (label) {Hỏi nhãn thật\\Thêm vào $L$};
+\draw[->,thick] (pool)--(entropy);
+\draw[->,thick] (entropy)--(gradient);
+\draw[->,thick] (gradient)--(label);
+\end{tikzpicture}
+\end{center}
+\begin{itemize}
+\item \textbf{Entropy:} mô hình đang phân vân về ảnh nào?
+\item \textbf{Khoảng cách pseudo-gradient:} những ảnh nào có hướng tác động lên lớp cuối khác nhau, theo nhãn dự đoán?
+\end{itemize}
+\begin{block}{Cấu hình chính}
+$k=500$ ứng viên; chọn toàn bộ $b=20$ ảnh bằng farthest-first.
+\end{block}
+\end{frame}
+
+\begin{frame}{Một vòng active learning diễn ra thế nào?}
+\begin{enumerate}
+\item Huấn luyện mô hình trên toàn bộ tập đã có nhãn $L$.
+\item Chạy mô hình trên $U$, lấy xác suất lớp $p(x)$ và embedding $h(x)$.
+\item Giữ các ảnh có entropy cao nhất thành tập ứng viên $C$.
+\item Trong $C$, chọn batch $S$ bằng khoảng cách pseudo-gradient.
+\item Hỏi nhãn thật của các ảnh trong $S$.
+\item Cập nhật $L\leftarrow L\cup S$, $U\leftarrow U\setminus S$; sang vòng tiếp theo.
+\end{enumerate}
+\medskip
+\alert{Trong lúc chọn batch, mô hình được giữ cố định; nhãn thật chỉ được dùng sau khi chọn xong.}
+\end{frame}
+
+\begin{frame}{Bước 1: mô hình trả về hai loại thông tin}
+\[
+x\;\longrightarrow\;h(x)\in\R^d
+\;\longrightarrow\;z(x)=Wh(x)+a
+\;\longrightarrow\;p(x)=\operatorname{softmax}(z(x))\in\R^c
+\]
+\begin{itemize}
+\item $h(x)$: embedding trước lớp phân loại cuối; mô tả đặc trưng ảnh.
+\item $p(x)$: phân phối xác suất trên $c$ lớp; mô tả dự đoán.
+\item $W\in\R^{c\times d}$: ma trận trọng số lớp cuối; $a$: bias.
+\end{itemize}
+\begin{exampleblock}{MNIST + MLP hiện tại}
+$c=10$ lớp, $d=128$ chiều embedding.\\
+Chạy suy luận ở chế độ \texttt{eval}: dropout tắt khi chọn mẫu.
+\end{exampleblock}
+\end{frame}
+
+\begin{frame}{Bước 2: entropy đo mức độ phân vân}
+\[
+H(x)=-\sum_{j=1}^{c}p_j(x)\log p_j(x)
+\]
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+Ví dụ 2 lớp & Xác suất dự đoán & Entropy (log tự nhiên)\\
+\midrule
+Khá chắc chắn & $(0{,}99;\;0{,}01)$ & $\approx 0{,}056$\\
+Rất phân vân & $(0{,}50;\;0{,}50)$ & $\approx 0{,}693$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{block}{Lọc ứng viên}
+Lấy $k$ ảnh có entropy lớn nhất trong $U$. Với run chính: $k=500$.
+\end{block}
+Nếu chỉ lấy 20 entropy cao nhất, ta có thể chọn nhiều ảnh rất giống nhau. Vì vậy cần bước chọn đa dạng.
+\end{frame}
+
+\begin{frame}{Bước 3: tạo pseudo-gradient mà không cần nhãn thật}
+Chưa có nhãn thật, ta tạm lấy lớp mô hình dự đoán:
+\[
+\hat y(x)=\arg\max_j p_j(x),\qquad
+r(x)=p(x)-\operatorname{onehot}(\hat y(x)).
+\]
+Gradient của cross-entropy theo \textbf{trọng số lớp cuối}, dùng nhãn tạm:
+\[
+\boxed{g(x)=\operatorname{vec}\!\left(r(x)h(x)^\top\right)\in\R^{cd}.}
+\]
+\begin{itemize}
+\item $r(x)$ mang thông tin từ phân phối dự đoán.
+\item $h(x)$ mang thông tin đặc trưng ảnh.
+\item $g(x)$ kết hợp cả hai để xây dựng không gian chọn mẫu.
+\end{itemize}
+\small Đây là pseudo-gradient theo $W$, không gồm bias và không phải gradient trên toàn bộ mạng.
+\end{frame}
+
+\begin{frame}{Ví dụ nhỏ: tính pseudo-gradient bằng tay}
+Giả sử có 2 lớp và embedding 2 chiều:
+\[
+p=(0{,}6;\;0{,}4),\qquad h=(2;\;1),\qquad \hat y=1.
+\]
+Nhãn tạm và phần dư:
+\[
+\operatorname{onehot}(\hat y)=(1;\;0),\qquad r=(-0{,}4;\;0{,}4).
+\]
+\[
+rh^\top=
+\begin{pmatrix}-0{,}8&-0{,}4\\0{,}8&0{,}4\end{pmatrix}
+\quad\Longrightarrow\quad
+g=(-0{,}8;\;-0{,}4;\;0{,}8;\;0{,}4).
+\]
+\begin{block}{Cách hiểu}
+Nếu huấn luyện bằng nhãn tạm này, $g$ là gradient của loss theo $W$. Thuật toán chỉ dùng nó để đo khoảng cách; không cập nhật mô hình trong bước chọn.
+\end{block}
+\end{frame}
+
+\begin{frame}{Bước 4: farthest-first chọn batch đa dạng}
+\begin{enumerate}
+\item Chọn ảnh đầu tiên có chuẩn pseudo-gradient lớn nhất:
+\[
+x_1=\arg\max_{x\in C}\|g(x)\|^2.
+\]
+\item Với mỗi ảnh chưa chọn, tính khoảng cách đến ảnh gần nhất trong batch:
+\[
+D(x,S)=\min_{s\in S}\|g(x)-g(s)\|^2.
+\]
+\item Chọn ảnh có $D(x,S)$ lớn nhất; lặp đến khi đủ $b$ ảnh.
+\end{enumerate}
+\begin{exampleblock}{Trực giác}
+Mỗi lần thêm một ảnh đang ở xa batch đã chọn nhất trong không gian pseudo-gradient.
+\end{exampleblock}
+\end{frame}
+
+\begin{frame}{Ví dụ trực quan: chọn 3 điểm trong không gian gradient}
+\begin{columns}
+\column{.51\textwidth}
+\begin{tikzpicture}[scale=.78]
+\draw[->,gray] (0,0)--(6,0);
+\draw[->,gray] (0,0)--(0,4.5);
+\foreach \x/\y in {4.6/3.7,4.8/3.3,4.5/3.4,.8/3.2,1.2/3.4,.9/.8,1.3/.6}
+  \fill[gray] (\x,\y) circle (3pt);
+\fill[accent] (5,3.8) circle (5pt) node[right] {$1$};
+\fill[accent] (.7,.5) circle (5pt) node[below] {$2$};
+\fill[accent] (.6,3.6) circle (5pt) node[above] {$3$};
+\draw[dashed,accent] (5,3.8)--(.7,.5)--(.6,3.6)--cycle;
+\node[align=center] at (3,-.9) {Minh họa 2 chiều\\của không gian pseudo-gradient};
+\end{tikzpicture}
+\column{.47\textwidth}
+\begin{enumerate}
+\item Điểm 1 có chuẩn lớn nhất, tức xa gốc nhất.
+\item Điểm 2 xa điểm 1 nhất.
+\item Điểm 3 có khoảng cách đến điểm gần nhất trong $\{1,2\}$ lớn nhất.
+\end{enumerate}
+\medskip
+Các điểm sát nhau thường không được chọn liên tiếp.
+\end{columns}
+\end{frame}
+
+\begin{frame}{Không cần dựng vector gradient khổng lồ}
+Vì $g(x)=\operatorname{vec}(r_xh_x^\top)$, ta có:
+\[
+g(x)^\top g(y)=(r_x^\top r_y)(h_x^\top h_y),
+\]
+\[
+\|g(x)-g(y)\|^2=
+\|r_x\|^2\|h_x\|^2+\|r_y\|^2\|h_y\|^2
+-2(r_x^\top r_y)(h_x^\top h_y).
+\]
+\begin{itemize}
+\item Chỉ cần lưu $p$, $h$ và khoảng cách gần nhất của mỗi ứng viên.
+\item Khi thêm điểm mới, cập nhật khoảng cách bằng phép lấy min.
+\item Không cần ma trận mọi cặp khoảng cách hoặc backward từng ảnh.
+\end{itemize}
+\small Với $k$ ứng viên và batch $b$, bước farthest-first tốn khoảng $O(bk(c+d))$. Suy luận mô hình vẫn phải chạy trên toàn bộ $U$.
+\end{frame}
+
+\begin{frame}{Mã giả của thuật toán hiện tại}
+\small
+\begin{block}{Đầu vào}
+Tập có nhãn $L$, tập chưa nhãn $U$, ngân sách tổng $B$, batch $b$, shortlist $k$.
+\end{block}
+\begin{enumerate}
+\item Huấn luyện mô hình từ khởi tạo ban đầu trên $L$.
+\item Nếu $|L|\ge B$: dừng; nếu chưa, đặt $b' = \min(b,B-|L|,|U|)$.
+\item Suy luận $p(x),h(x)$ cho mọi $x\in U$.
+\item $C\leftarrow$ các ảnh entropy cao nhất, số lượng $\min(|U|,\max(k,b'))$.
+\item $r_x\leftarrow p(x)-\operatorname{onehot}(\arg\max p(x))$.
+\item $S\leftarrow\{\arg\max_{x\in C}\|r_x\|^2\|h_x\|^2\}$.
+\item Đến khi $|S|=b'$: thêm điểm xa tập $S$ nhất theo khoảng cách gradient.
+\item Hỏi nhãn của $S$; cập nhật $L,U$; quay lại bước 1.
+\end{enumerate}
+\end{frame}
+
+\begin{frame}{Cấu hình MNIST và các chi tiết cần nhớ}
+\begin{columns}[T]
+\column{.48\textwidth}
+\begin{block}{Thiết lập thí nghiệm}
+\begin{itemize}
+\item Pool ban đầu: 10.000 ảnh.
+\item Nhãn khởi đầu: 100.
+\item Mỗi batch: 20; tổng: 1.000.
+\item 45 lần chọn, 46 lần huấn luyện.
+\item MLP, embedding 128 chiều.
+\item Adam, learning rate $0{,}001$.
+\item Dropout $0{,}5$; 50 epochs/vòng.
+\end{itemize}
+\end{block}
+\column{.48\textwidth}
+\begin{block}{Hành vi trong code}
+\begin{itemize}
+\item Mỗi vòng reset về cùng trọng số khởi tạo rồi học trên toàn bộ $L$.
+\item Dùng gradient thô; giữ cả độ lớn và hướng.
+\item Chọn đủ 20 ảnh bằng farthest-first.
+\item Điểm đã chọn bị loại khỏi các lần chọn tiếp theo trong batch.
+\item Khi hòa điểm, ưu tiên thứ tự chỉ số trong pool.
+\end{itemize}
+\end{block}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Hai ablation kiểm tra vai trò của từng bước}
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Cấu hình & Tập ứng viên & Cách chọn batch\\
+\midrule
+\textbf{Main} & Entropy top-500 & Gradient farthest-first\\
+Full-pool gradient & Toàn bộ $U$ & Gradient farthest-first\\
+Entropy + random & Entropy top-500 & Ngẫu nhiên, không lặp\\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+\item So main với full-pool: đánh giá ảnh hưởng của lọc entropy.
+\item So main với entropy + random: đánh giá ảnh hưởng của chọn theo gradient trong cùng shortlist.
+\item Cần xem nhiều seed và nhiều budget để đánh giá độ ổn định.
+\end{itemize}
+\small Full-pool hiện dùng \texttt{top-k=10000}; entropy + random dùng \texttt{sampling=random}. Cả hai giữ nguyên pipeline huấn luyện.
+\end{frame}
+
+\begin{frame}{Nên hiểu và trình bày phương pháp như thế nào?}
+\begin{block}{Thông điệp chính}
+Entropy xác định vùng mô hình đang phân vân. Pseudo-gradient kết hợp dự đoán và đặc trưng ảnh. Farthest-first tạo batch trải rộng trong không gian đó.
+\end{block}
+\begin{itemize}
+\item Nhãn tạm có thể sai; pseudo-gradient là tín hiệu thay thế cho gradient có nhãn thật.
+\item Lọc entropy có thể bỏ sót ảnh hữu ích nhưng mô hình đang quá tự tin.
+\item Khoảng cách gradient lớn không bảo đảm accuracy sẽ tăng nhiều hơn.
+\item Có liên hệ với BADGE ở biểu diễn gradient; phiên bản này thêm lọc entropy và dùng farthest-first xác định.
+\end{itemize}
+\small EAGLE: \textbf{Entropy-Aware Gradient Learning for Exploration}. "Exploration" ở đây là trải rộng batch trong không gian gradient.
+\end{frame}
+
+\begin{frame}{Đối chiếu với mã nguồn}
+\begin{description}
+\item[\texttt{run.py}] Vòng lặp thí nghiệm, budget, lưu metrics và checkpoint.
+\item[\texttt{query\_strategies/strategy.py}] Huấn luyện; suy luận embedding và xác suất.
+\item[\texttt{query\_strategies/priors.py}] Lọc ứng viên theo entropy top-$k$.
+\item[\texttt{query\_strategies/entropy\_gradient.py}] Tạo phần dư pseudo-label, đo khoảng cách và chọn farthest-first.
+\end{description}
+\medskip
+\begin{center}
+\Large $U\ \longrightarrow\ \text{entropy top-}k\ \longrightarrow\ \text{gradient diversity}\ \longrightarrow\ S$
+\end{center}
+\end{frame}
+\end{document}

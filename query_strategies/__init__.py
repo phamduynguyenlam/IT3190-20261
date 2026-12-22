@@ -1,0 +1,1 @@
+from .entropy_gradient import EagleSampling, EntropyGradientSampling

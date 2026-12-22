@@ -1,0 +1,491 @@
+\documentclass[aspectratio=169, 11pt]{beamer}
+
+% === PACKAGES TIẾNG VIỆT & TOÁN HỌC ===
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\graphicspath{{slides/}{./}}
+
+% === GIAO DIỆN SLIDE ===
+\usetheme{Madrid}
+\usecolortheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}[circle]
+
+% Macro tạo khung gợi ý ảnh (sau này thay nội dung bên trong bằng \includegraphics)
+\newcommand{\imgbox}[2]{%
+    \begin{center}
+        \fcolorbox{gray!60}{gray!8}{%
+            \begin{minipage}[c][3.6cm][c]{0.92\linewidth}
+                \centering
+                \small \textbf{[Gợi ý chèn ảnh]}\\[4pt]
+                #1\\[6pt]
+                \footnotesize \textit{Nguồn: #2}
+            \end{minipage}
+        }
+    \end{center}
+}
+
+% === THÔNG TIN BÀI THUYẾT TRÌNH ===
+\title[Deep Batch Active Learning]{Từ Active Learning đến EAGLE}
+\subtitle{Bối cảnh, thuật toán đề xuất và thiết kế thực nghiệm}
+\author{Tên nhóm / Thành viên}
+\institute{Tên trường / Môn học}
+\date{\today}
+
+\begin{document}
+
+% =========================================================
+% SLIDE 1: TRANG BÌA
+% =========================================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% =========================================================
+% SLIDE 2: BÀI TOÁN & ĐỘNG LỰC
+% =========================================================
+\begin{frame}{Bài toán và động lực}
+    \begin{itemize}
+        \item Dữ liệu thô dồi dào, nhưng chi phí gán nhãn rất đắt.
+        \item Mạng nơ-ron sâu cần lượng nhãn lớn để đạt hiệu năng tốt.
+        \item \textbf{Mục tiêu:} Tối đa hóa độ chính xác với ngân sách nhãn tối thiểu.
+    \end{itemize}
+\end{frame}
+
+% =========================================================
+% SLIDE 3: ACTIVE LEARNING LÀ GÌ?
+% =========================================================
+\begin{frame}{Active Learning là gì?}
+    \begin{columns}[c]
+        \column{0.48\textwidth}
+        \begin{itemize}
+            \item Mô hình chủ động chọn mẫu giàu thông tin nhất để hỏi nhãn.
+            \item Thay lấy mẫu ngẫu nhiên bằng hàm chọn mẫu (Acquisition Function).
+            \item Chu trình lặp: Huấn luyện $\rightarrow$ Chọn mẫu $\rightarrow$ Gán nhãn.
+        \end{itemize}
+
+        \column{0.50\textwidth}
+        \begin{figure}
+            \centering
+            \IfFileExists{chutrinhpoolbasedAL.png}{\includegraphics[width=1\linewidth]{chutrinhpoolbasedAL.png}}{\imgbox{Chu trình huấn luyện -- chọn mẫu -- gán nhãn}{Minh họa của nhóm}}
+            \label{fig:placeholder}
+        \end{figure}
+    \end{columns}
+\end{frame}
+
+% =========================================================
+% SLIDE 4: BA KỊCH BẢN TRUY VẤN
+% =========================================================
+\begin{frame}{Ba kịch bản truy vấn kinh điển}
+    \begin{columns}[c]
+        \column{0.48\textwidth}
+        \begin{itemize}
+            \item \textbf{Query Synthesis:} Tự sinh mẫu mới để hỏi nhãn.
+            \item \textbf{Stream-based:} Đọc từng mẫu, quyết định hỏi ngay hay bỏ qua.
+            \item \textbf{Pool-based:} Chọn mẫu từ kho dữ liệu chưa gán nhãn (phổ biến).
+        \end{itemize}
+
+        \column{0.50\textwidth}
+        \begin{figure}
+            \centering
+            \IfFileExists{2.png}{\includegraphics[width=1\linewidth]{2.png}}{\imgbox{Ba kịch bản truy vấn}{Minh họa của nhóm}}
+            \label{fig:placeholder}
+        \end{figure}
+    \end{columns}
+\end{frame}
+
+% =========================================================
+% SLIDE 5: DÒNG THỜI GIAN PHÁT TRIỂN
+% =========================================================
+\begin{frame}{Dòng thời gian phát triển}
+    \begin{itemize}
+        \item \textbf{1992--1994:} Active Learning cổ điển trên mô hình đơn giản.
+        \item \textbf{2011--2017:} Suy luận Bayesian và bước nhảy sang học sâu (BALD).
+        \item \textbf{2019--2021:} Kỷ nguyên chọn mẫu theo lô (BatchBALD, BAIT).
+        \item \textbf{2023--2026:} Tối ưu trực tiếp dự đoán (EPIG) và mô hình nền tảng (VLM).
+    \end{itemize}
+\end{frame}
+
+% =========================================================
+% SLIDE 6: 1992-1994 NỀN MÓNG CỔ ĐIỂN
+% =========================================================
+\begin{frame}{1992--1994: Nền móng cổ điển}
+    \begin{itemize}
+        \item \textbf{Query by Committee (1992):} Chọn điểm các mô hình bất đồng mạnh nhất.
+        \item \textbf{Uncertainty Sampling (1994):} Chọn điểm mô hình dự đoán kém tự tin nhất.
+        \item \textbf{Hạn chế:} Chỉ hiệu quả với mô hình nông và chọn từng mẫu đơn lẻ.
+    \end{itemize}
+\end{frame}
+
+% =========================================================
+% SLIDE 7: 2011-2017 BALD & DEEP BAYESIAN AL
+% =========================================================
+\begin{frame}{2011--2017: BALD và Deep Bayesian AL}
+    \begin{columns}[c]
+        \column{0.48\textwidth}
+        \begin{itemize}
+            \item \textbf{BALD (2011):} Chọn mẫu cung cấp nhiều thông tin nhất về tham số mô hình.
+            \item Phân biệt được bất định do mô hình thiếu kiến thức với nhiễu dữ liệu.
+            \item \textbf{Gal et al. (2017):} Dùng MC Dropout áp dụng BALD cho mạng sâu.
+        \end{itemize}
+
+        \column{0.50\textwidth}
+        \imgbox{Biểu đồ so sánh BALD với Random và các hàm bất định trên MNIST}{Figure 1, Gal et al. (2017), \textit{ICML}}
+    \end{columns}
+\end{frame}
+
+% =========================================================
+% SLIDE 8: CHỌN THEO LÔ & BẪY TRÙNG LẶP
+% =========================================================
+\begin{frame}{Chọn theo lô (Batch) và bẫy trùng lặp}
+    \begin{columns}[c]
+        \column{0.40\textwidth}
+        \begin{itemize}
+            \item Huấn luyện lại mạng sâu sau mỗi 1 nhãn quá tốn kém.
+            \item Cần chọn song song cả lô gồm $b$ mẫu trong mỗi vòng.
+            \item \textbf{Vấn đề:} Lấy Top-$b$ độc lập dễ gom nhiều mẫu gần giống hệt nhau.
+        \end{itemize}
+
+        \column{0.60\textwidth}
+        \begin{figure}
+            \centering
+            \IfFileExists{3.png}{\includegraphics[width=1\linewidth]{3.png}}{\imgbox{Vấn đề trùng lặp khi chọn Top-$b$}{Minh họa của nhóm}}
+            \label{fig:placeholder}
+        \end{figure}
+    \end{columns}
+\end{frame}
+
+% =========================================================
+% SLIDE 9: BATCHBALD (2019)
+% =========================================================
+\begin{frame}{BatchBALD (2019): Tối ưu thông tin chung của lô}
+    \begin{columns}[c]
+        \column{0.40\textwidth}
+        \begin{itemize}
+            \item Mở rộng BALD bằng cách tính lượng thông tin chung của cả lô mẫu.
+            \item Dùng thuật toán chọn tham lam (greedy) từng mẫu vào lô.
+            \item Tự động loại bỏ các mẫu mang thông tin trùng lặp.
+        \end{itemize}
+
+        \column{0.60\textwidth}
+        \begin{figure}
+            \centering
+            \IfFileExists{4.png}{\includegraphics[width=1\linewidth]{4.png}}{\imgbox{Chọn lô theo thông tin chung}{Minh họa của nhóm}}
+            \label{fig:placeholder}
+        \end{figure}
+    \end{columns}
+\end{frame}
+
+% =========================================================
+% SLIDE 11: BAIT (2021)
+% =========================================================
+\begin{frame}{BAIT (2021): Tối ưu hóa thông tin Fisher}
+    \begin{columns}[c]
+        \column{0.48\textwidth}
+        \begin{itemize}
+            \item Dùng ma trận thông tin Fisher để ước lượng sai số của mô hình.
+            \item Chọn lô mẫu giúp cực tiểu hóa trực tiếp rủi ro dự đoán kỳ vọng.
+            \item Không cần chỉnh tay hệ số cân bằng giữa bất định và đa dạng.
+        \end{itemize}
+
+        \column{0.50\textwidth}
+        \imgbox{Ma trận so sánh cặp (pairwise penalty matrix) giữa BAIT và các baseline}{Section 6, Ash et al. (2021), \textit{NeurIPS}}
+    \end{columns}
+\end{frame}
+
+% =========================================================
+% SLIDE 12: EPIG (2023)
+% =========================================================
+\begin{frame}{EPIG (2023): Hướng trực tiếp vào dự đoán}
+    \begin{columns}[c]
+        \column{0.32\textwidth}
+        \begin{itemize}
+            \item \textbf{Hạn chế của BALD:} Tối ưu tham số nên dễ chọn mẫu nhiễu hoặc ngoài phân phối.
+            \item \textbf{Ý tưởng EPIG:} Chọn mẫu giảm mạnh nhất bất định trên phân phối kiểm thử $p_*(x_*)$.
+            \item Gắn tiêu chí chọn mẫu với $x_*$ cần đoán thực tế.
+        \end{itemize}
+
+        \column{0.65\textwidth}
+        \begin{figure}
+            \centering
+            \IfFileExists{5.png}{\includegraphics[width=1\linewidth]{5.png}}{\imgbox{Dự đoán trên phân phối đích}{Minh họa của nhóm}}
+            \label{fig:placeholder}
+        \end{figure}
+    \end{columns}
+\end{frame}
+
+% =========================================================
+% SLIDE 13: SEQUENTIAL EPIG
+% =========================================================
+\begin{frame}{Sequential EPIG: Mở rộng EPIG sang chọn lô}
+    \begin{itemize}
+        \item \textbf{Vấn đề:} Tính EPIG độc lập cho từng mẫu để lấy Top-$b$ vẫn gây trùng lặp.
+        \item \textbf{Ý tưởng:} Chọn tuần tự từng mẫu trong lô, cập nhật điều kiện theo các mẫu đã chọn.
+        \item Giảm dư thừa trong lô mà không cần huấn luyện lại mạng giữa các bước.
+    \end{itemize}
+\end{frame}
+
+% =========================================================
+% SLIDE 14: 2025-2026 ĐÁNH GIÁ THỰC TẾ & VLM
+% =========================================================
+\begin{frame}{2025--2026: Đánh giá thực tế và mô hình nền tảng}
+    \begin{columns}[c]
+        \column{0.40\textwidth}
+        \begin{itemize}
+            \item Hiệu quả phụ thuộc mạnh vào ngân sách nhãn và độ dư thừa dữ liệu.
+            \item Xu hướng mới: Áp dụng cho mô hình tiền huấn luyện (như CLIP).
+            \item Trọng tâm hiện tại: Kết hợp bất định và đa dạng trong ngân sách thấp.
+        \end{itemize}
+
+        \column{0.60\textwidth}
+        \begin{figure}
+            \centering
+            \IfFileExists{6.png}{\includegraphics[width=1\linewidth]{6.png}}{\imgbox{Đánh giá thực tế của active learning}{Minh họa của nhóm}}
+            \label{fig:placeholder}
+        \end{figure}
+    \end{columns}
+\end{frame}
+
+% =========================================================
+% PHẦN II: PHƯƠNG PHÁP ĐỀ XUẤT
+% =========================================================
+\section{Phương pháp đề xuất}
+
+\begin{frame}{Khoảng trống dẫn đến phương pháp đề xuất}
+    \begin{itemize}
+        \item Chọn $b$ ảnh chỉ theo mức bất định có thể lấy nhiều ảnh giống nhau.
+        \item Chọn ảnh phân tán trên toàn bộ pool có thể ưu tiên ảnh mà mô hình đã dự đoán chắc chắn.
+        \item Ta cần một batch vừa tập trung vào vùng khó, vừa bao phủ nhiều kiểu mẫu khác nhau.
+    \end{itemize}
+    \begin{block}{Câu hỏi nghiên cứu}
+        Lọc ứng viên theo entropy rồi chọn đa dạng trong không gian pseudo-gradient có cải thiện độ chính xác theo ngân sách nhãn không?
+    \end{block}
+\end{frame}
+
+\begin{frame}{EAGLE: quy trình hai bước}
+    \begin{center}
+        \Large
+        Pool chưa nhãn $U$
+        $\xrightarrow{\text{entropy top-}k}$
+        Ứng viên $C$
+        $\xrightarrow{\text{gradient farthest-first}}$
+        Batch $S$
+    \end{center}
+    \begin{enumerate}
+        \item Huấn luyện mạng trên tập đã gán nhãn $L$.
+        \item Suy luận xác suất $p(x)$ và đặc trưng $h(x)$ cho mọi $x\in U$.
+        \item Giữ $k$ ảnh có entropy lớn nhất; chọn $b$ ảnh phân tán trong tập này.
+        \item Hỏi nhãn thật của $S$, cập nhật $L$, rồi huấn luyện vòng kế tiếp.
+    \end{enumerate}
+    \small Không dùng nhãn ẩn của pool trong bước chọn. Mô hình được giữ cố định trong lúc chọn cả batch.
+\end{frame}
+
+\begin{frame}{Bước 1: entropy tìm vùng mô hình còn phân vân}
+    \[
+        H(x)=-\sum_{j=1}^{c}p_j(x)\log p_j(x),
+        \qquad C=\operatorname{TopK}_{x\in U}H(x).
+    \]
+    \begin{itemize}
+        \item Phân phối xác suất càng đều, entropy càng cao.
+        \item $C$ là shortlist để tìm batch; chưa hỏi nhãn ở bước này.
+        \item Nếu pool nhỏ hơn $k$, dùng toàn bộ pool. Nếu $k<b$, mở rộng shortlist đủ $b$ ảnh.
+    \end{itemize}
+    \begin{exampleblock}{Ví dụ}
+        MNIST: lấy 500 ứng viên rồi chọn 20 ảnh. CIFAR-10: lấy 2.500 ứng viên rồi chọn 500 ảnh.
+    \end{exampleblock}
+\end{frame}
+
+\begin{frame}{Bước 2: biểu diễn ứng viên bằng pseudo-gradient}
+    \[
+        \hat y(x)=\arg\max_j p_j(x),\qquad
+        r(x)=p(x)-\operatorname{onehot}(\hat y(x)),
+    \]
+    \[
+        \boxed{g(x)=\operatorname{vec}\!\left(r(x)h(x)^\top\right).}
+    \]
+    \begin{itemize}
+        \item $h(x)$: vector đặc trưng trước lớp phân loại cuối.
+        \item $\hat y(x)$: nhãn tạm do chính mô hình dự đoán.
+        \item $g(x)$: gradient loss theo trọng số lớp cuối nếu dùng nhãn tạm.
+    \end{itemize}
+    \small Đây là tín hiệu để đo khoảng cách giữa ảnh; EAGLE không cập nhật trọng số khi chọn batch.
+\end{frame}
+
+\begin{frame}{Bước 3: chọn batch bằng farthest-first}
+    \[
+        x_1=\arg\max_{x\in C}\|g(x)\|^2,
+        \qquad
+        x_{t+1}=\arg\max_{x\in C\setminus S_t}
+        \min_{s\in S_t}\|g(x)-g(s)\|^2.
+    \]
+    \begin{itemize}
+        \item Điểm đầu tiên có pseudo-gradient lớn nhất.
+        \item Mỗi điểm tiếp theo xa điểm gần nhất đã chọn nhất.
+        \item Lặp đến khi đủ $b$ ảnh; không lấy trùng chỉ số.
+    \end{itemize}
+    \begin{block}{Cách tính gọn}
+        $g(x)^\top g(y)=(r_x^\top r_y)(h_x^\top h_y)$, nên không cần dựng vector gradient đầy đủ cho từng ảnh.
+    \end{block}
+\end{frame}
+
+\section{Thiết kế thực nghiệm}
+\begin{frame}{Ablation: mỗi biến thể kiểm tra một thành phần}
+    \begin{center}
+    \begin{tabular}{lll}
+        \toprule
+        Cấu hình & Tập ứng viên & Chọn batch \\
+        \midrule
+        EAGLE & Entropy top-$k$ & Gradient farthest-first \\
+        Bỏ lọc entropy & Toàn bộ pool & Gradient farthest-first \\
+        Bỏ chọn gradient & Entropy top-$k$ & Ngẫu nhiên trong shortlist \\
+        \bottomrule
+    \end{tabular}
+    \end{center}
+    \begin{itemize}
+        \item So sánh cùng tập khởi đầu, cùng seed, mô hình và ngân sách.
+        \item Báo cáo đường cong accuracy theo số nhãn và kết quả từng seed.
+        \item Baseline bên ngoài: Random, Entropy, CoreSet, BALD.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Thiết lập đánh giá và cách đọc kết quả}
+    \begin{columns}[T]
+        \column{.48\textwidth}
+        \begin{block}{MNIST}
+            MLP; 100 nhãn đầu; thêm 20/vòng; dừng ở 1.000.\\[3pt]
+            EAGLE: entropy top-500.
+        \end{block}
+        \column{.48\textwidth}
+        \begin{block}{CIFAR-10}
+            ResNet; 500 nhãn đầu; thêm 500/vòng; dừng ở 5.000.\\[3pt]
+            EAGLE: entropy top-2.500.
+        \end{block}
+    \end{columns}
+    \medskip
+    \begin{itemize}
+        \item Mỗi cấu hình chạy seed 0--4; đối chiếu tại cùng mốc nhãn.
+        \item Đánh giá cả accuracy cuối và diễn biến ở budget thấp.
+        \item Kết luận từ ablation chỉ áp dụng cho dataset và setting đã đo.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{MNIST: EAGLE và hai ablation}
+    \begin{center}
+        \includegraphics[width=.88\linewidth,height=.68\textheight,keepaspectratio]{mnist_ablation.pdf}
+    \end{center}
+    \small Đường biểu diễn trung bình seed 0--4; trục accuracy hiển thị từ 80\% đến 95\%.
+\end{frame}
+
+\begin{frame}{MNIST: kết quả ablation theo ngân sách}
+    \begin{center}
+    \begin{tabular}{lccc}
+        \toprule
+        Phương pháp & 200 nhãn & 500 nhãn & 1.000 nhãn \\
+        \midrule
+        EAGLE & 81,84\% & 89,74\% & \textbf{93,88\%} \\
+        Full-pool gradient & 83,59\% & 89,62\% & 93,37\% \\
+        Entropy + random & 83,06\% & 90,06\% & 93,33\% \\
+        \bottomrule
+    \end{tabular}
+    \end{center}
+    \begin{itemize}
+        \item EAGLE dẫn tại 1.000 nhãn: hơn hai ablation 0,51 và 0,55 điểm phần trăm.
+        \item Ở 200 nhãn, hai ablation có trung bình cao hơn EAGLE.
+        \item Giá trị là trung bình của 5 seed; không suy rộng kết luận cho mọi budget.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{MNIST: EAGLE so với baseline}
+    \begin{center}
+        \includegraphics[width=.88\linewidth,height=.68\textheight,keepaspectratio]{mnist_baselines.pdf}
+    \end{center}
+    \small Trung bình seed 0--4; trục accuracy hiển thị từ 80\% đến 95\%.
+\end{frame}
+
+\begin{frame}{MNIST: accuracy tại 1.000 nhãn theo seed}
+    \small
+    \begin{center}
+    \begin{tabular}{lrrrrrc}
+        \toprule
+        Phương pháp & Seed 0 & Seed 1 & Seed 2 & Seed 3 & Seed 4 & Trung bình $\pm$ std \\
+        \midrule
+        EAGLE & 94,17 & 94,06 & 93,85 & 93,48 & 93,85 & \textbf{93,88 $\pm$ 0,26} \\
+        Entropy & 93,79 & 93,73 & 92,50 & 92,80 & 92,81 & 93,13 $\pm$ 0,59 \\
+        BALD & 93,01 & 93,10 & 92,69 & 93,24 & 93,15 & 93,04 $\pm$ 0,21 \\
+        Random & 90,37 & 89,88 & 89,68 & 90,97 & 89,66 & 90,11 $\pm$ 0,56 \\
+        CoreSet & 88,83 & 89,05 & 89,71 & 87,91 & 89,10 & 88,92 $\pm$ 0,65 \\
+        \bottomrule
+    \end{tabular}
+    \end{center}
+    Accuracy (\%); std mẫu giữa 5 seed. Baseline seed 3 chạy bằng code cũ được khôi phục; commit gốc của các run baseline cũ chưa xác minh.
+\end{frame}
+
+\begin{frame}{CIFAR-10: EAGLE và hai ablation}
+    \begin{center}
+        \includegraphics[width=.88\linewidth,height=.68\textheight,keepaspectratio]{cifar10_ablation.pdf}
+    \end{center}
+    \small Đường accuracy trung bình seed 0--4; trục trên cắt ở 71\% để dễ đọc các đường.
+\end{frame}
+
+\begin{frame}{CIFAR-10: ablation theo ngân sách}
+    \begin{center}
+    \begin{tabular}{lccc}
+        \toprule
+        Phương pháp & 1.000 nhãn & 2.500 nhãn & 5.000 nhãn \\
+        \midrule
+        EAGLE & 43,77\% & \textbf{59,59\%} & \textbf{70,28\%} \\
+        Full-pool gradient & 47,41\% & 58,95\% & 70,23\% \\
+        Entropy + random & \textbf{47,57\%} & 58,12\% & 68,25\% \\
+        \bottomrule
+    \end{tabular}
+    \end{center}
+    \begin{itemize}
+        \item Tại 5.000 nhãn, EAGLE và full-pool gradient chỉ chênh 0,05 điểm phần trăm.
+        \item EAGLE cao hơn entropy + random 2,02 điểm phần trăm tại budget cuối.
+        \item Ở 1.000 nhãn, cả hai ablation có trung bình cao hơn EAGLE.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{CIFAR-10: EAGLE so với baseline}
+    \begin{center}
+        \includegraphics[width=.88\linewidth,height=.68\textheight,keepaspectratio]{cifar10_baselines.pdf}
+    \end{center}
+    \small Đường accuracy trung bình seed 0--4; trục trên cắt ở 71\%. Baseline seed 0--2 lấy từ run cũ, seed 3--4 từ nhánh Trung.
+\end{frame}
+
+\begin{frame}{CIFAR-10: accuracy tại 5.000 nhãn theo seed}
+    \scriptsize
+    \begin{center}
+    \begin{tabular}{lrrrrrc}
+        \toprule
+        Phương pháp & Seed 0 & Seed 1 & Seed 2 & Seed 3 & Seed 4 & Trung bình $\pm$ std \\
+        \midrule
+        EAGLE & 70,25 & 71,14 & 71,78 & 70,29 & 67,96 & \textbf{70,28 $\pm$ 1,45} \\
+        Full-pool gradient & 71,52 & 66,96 & 71,38 & 71,33 & 69,94 & 70,23 $\pm$ 1,93 \\
+        Entropy + random & 70,96 & 67,38 & 69,27 & 69,09 & 64,55 & 68,25 $\pm$ 2,43 \\
+        Random & 69,94 & 67,01 & 70,36 & 70,71 & 71,04 & 68,61 $\pm$ 1,46 \\
+        BALD & 69,22 & 69,87 & 70,83 & 70,90 & 69,20 & 70,00 $\pm$ 0,83 \\
+        CoreSet & 70,39 & 70,71 & 68,62 & 68,89 & 67,03 & 69,13 $\pm$ 1,48 \\
+        Entropy & 70,50 & 66,67 & 71,14 & 70,48 & 65,22 & 68,80 $\pm$ 2,67 \\
+        \bottomrule
+    \end{tabular}
+    \end{center}
+    Accuracy (\%); std mẫu giữa 5 seed. Các baseline và EAGLE được chạy trên những môi trường máy khác nhau.
+\end{frame}
+
+\begin{frame}{Nhận xét và bước tiếp theo}
+    \begin{itemize}
+        \item Trên MNIST, EAGLE đạt accuracy cuối cao hơn hai ablation trong thí nghiệm 5 seed.
+        \item Chênh lệch thay đổi theo budget; cần xem toàn bộ đường học.
+        \item Pseudo-label có thể sai, còn lọc entropy có thể bỏ qua ảnh hữu ích mà mô hình quá tự tin.
+        \item Trên CIFAR-10, EAGLE cao hơn entropy + random ở budget cuối; lợi thế so với full-pool và BALD còn nhỏ so với dao động giữa seed.
+        \item Cần kiểm tra thêm tính ổn định khi thay đổi máy chạy và cách khởi tạo mô hình.
+    \end{itemize}
+\end{frame}
+
+\end{document}

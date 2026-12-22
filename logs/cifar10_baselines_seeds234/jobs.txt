@@ -1,0 +1,12 @@
+bald 2
+bald 3
+bald 4
+coreset 2
+coreset 3
+coreset 4
+entropy 2
+entropy 3
+entropy 4
+rand 2
+rand 3
+rand 4

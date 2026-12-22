@@ -1,0 +1,12 @@
+__pycache__/
+external/learning-loss-for-active-learning/
+*.py[cod]
+.venv/
+data/
+results/**/batchbald_upstream/
+oml/
+*.pt
+*.pth
+!results/**/*.pt
+!results/**/*.pth
+.pytest_cache/

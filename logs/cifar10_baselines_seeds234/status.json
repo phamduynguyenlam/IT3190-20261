@@ -1,0 +1,22 @@
+{
+ "time": "2026-12-22 02:03:54",
+ "mem_avail_gb": 102.0,
+ "halt": false,
+ "done": [
+  "bald_seed2",
+  "bald_seed3",
+  "bald_seed4",
+  "coreset_seed2",
+  "coreset_seed3",
+  "coreset_seed4",
+  "entropy_seed2",
+  "entropy_seed3",
+  "entropy_seed4",
+  "rand_seed2",
+  "rand_seed3",
+  "rand_seed4"
+ ],
+ "failed": [],
+ "running": [],
+ "pending": []
+}
