@@ -2,6 +2,16 @@
 
 **EAGLE** (Entropy-Aware Gradient Learning for Exploration) là phương pháp học chủ động theo lô. Ở mỗi vòng, phương pháp giữ lại các mẫu có entropy dự đoán cao nhất, rồi dùng farthest-first trong không gian gradient giả của lớp phân loại cuối để chọn một lô đa dạng. Chỉ các mẫu được chọn mới được gán nhãn để huấn luyện vòng tiếp theo.
 
+## Thành viên nhóm
+
+| Họ và tên | MSSV |
+| --- | --- |
+| Phạm Duy Nguyên Lâm | 202400055 |
+| Đinh Thái Sơn | 202416746 |
+| Nguyễn Quý Trung | 202416756 |
+
+**Giảng viên hướng dẫn:** PGS. TS. Thân Quang Khoát
+
 ## Cài đặt
 
 Chạy từ thư mục gốc của repo với Python 3.11.
